@@ -40,7 +40,13 @@
                         </group>
                         <group string="Line">
                             <field name="start_label"/>
+                            <!-- The stored dates stay on the form, hidden: Studio
+                                 customisations made before the labels existed are
+                                 anchored on them, and a form without them fails
+                                 to open at all. -->
+                            <field name="start_date" invisible="1"/>
                             <field name="end_label" invisible="source == 'deduction'"/>
+                            <field name="end_date" invisible="1"/>
                             <field name="day_movement"/>
                             <field name="number_of_days"/>
                             <field name="status"/>
