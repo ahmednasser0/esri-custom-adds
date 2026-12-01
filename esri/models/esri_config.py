@@ -135,7 +135,6 @@ class EsriConfig(models.Model):
         ('deduction',         'date'),
         ('daily_report',      'date'),
         ('hr_overtime',       'date'),
-        ('time_off_balance',  'start_date'),
     )
 
     @api.model
