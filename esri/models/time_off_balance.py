@@ -254,6 +254,14 @@ class TimeOffBalance(models.Model):
         if not employee:
             return None
 
+        # Only approved time off and approved allocations move a balance. A
+        # request still waiting, refused or cancelled has taken nothing and
+        # granted nothing, so it gets no line; one that had a line and is
+        # then refused loses it, because _sync_records drops a line left with
+        # nothing to stand for.
+        if source in ('time_off', 'allocation') and record.state != 'validate':
+            return None
+
         values = {
             'employee_id':   employee.id,
             'source':        source,
