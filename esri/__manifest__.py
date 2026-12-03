@@ -27,9 +27,4 @@ Management Attendance and Human Resources
         'views/overtime.xml',
         # 'views/hr_leave_allocations_view.xml',
     ],
-    'assets': {
-        'web.assets_backend': [
-            'esri/static/src/xml/time_off_dashboard.xml',
-        ],
-    },
 }
