@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<templates xml:space="preserve">
+    <!--
+        Hide the "New Allocation Request" link on the employee's own Time Off
+        dashboard. The "Grant Time" link (shown when a manager opens another
+        employee's dashboard, i.e. when employeeId is set) is kept.
+    -->
+    <t t-inherit="hr_holidays.TimeOffDashboard" t-inherit-mode="extension">
+        <xpath expr="//a[@t-on-click='newAllocationRequest']" position="attributes">
+            <attribute name="t-if">employeeId</attribute>
+        </xpath>
+    </t>
+</templates>
