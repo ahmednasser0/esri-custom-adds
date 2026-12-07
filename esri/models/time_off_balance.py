@@ -2,6 +2,8 @@ import logging
 from odoo import fields, models, api
 from odoo.tools.misc import format_date, format_datetime
 
+from .esri_config import REPORTS_START
+
 _logger = logging.getLogger(__name__)
 
 # The three models a balance line can stand for, and the source value each one
@@ -305,6 +307,13 @@ class TimeOffBalance(models.Model):
         # Unlike the daily reports, this one is a ledger, not a day: a leave
         # approved today for next month already takes those days off the
         # balance, so a line is written whatever its start, future included.
+        # Time off and deductions from before the reports begin get none; an
+        # allocation keeps its line whenever it began, since the days it
+        # granted are still being spent.
+        start = values.get('start_date')
+        if (source != 'allocation' and start
+                and fields.Date.to_date(start) < REPORTS_START):
+            return None
 
         # The column reads as a movement, not as a quantity: an allocation puts
         # days in and counts up, time off and a deduction take them out and

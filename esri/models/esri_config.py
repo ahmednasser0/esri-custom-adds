@@ -1,8 +1,15 @@
 import logging
+from datetime import date
 
 from odoo import models, fields, api
 
 _logger = logging.getLogger(__name__)
+
+# The first day the daily reports cover. Nothing dated before it is written,
+# by the nightly jobs or by a later change to an old day; the one exception is
+# an allocation in the Time Off Balance report, which grants days still being
+# spent and so keeps its line whenever it began.
+REPORTS_START = date(2026, 12, 1)
 
 
 class EsriConfig(models.Model):
@@ -115,19 +122,19 @@ class EsriConfig(models.Model):
         """
         True when a daily record may be written for target_date.
 
-        The records stop at today. A day already past can always be recorded,
-        however long ago it was, but a day that has not happened yet has
-        nothing to report: an empty attendance there would read as a full
-        day's absence and be charged for one.
+        The records run from REPORTS_START up to today. Before it the reports
+        are not wanted, and a day that has not happened yet has nothing to
+        report: an empty attendance there would read as a full day's absence
+        and be charged for one.
 
         Every report asks this before creating a row, so that a change
-        reaching into days still to come refreshes a row already there and
+        reaching outside that stretch refreshes a row already there and
         writes no new one. A day already recorded is never refused: the
         question is only whether to begin covering a new one.
         """
         if not target_date:
             return False
-        return target_date <= fields.Date.context_today(self)
+        return REPORTS_START <= target_date <= fields.Date.context_today(self)
 
     # The daily records and the column each one dates itself by.
     _DAILY_RECORD_TABLES = (
@@ -138,12 +145,13 @@ class EsriConfig(models.Model):
     )
 
     @api.model
-    def _purge_future_records(self):
+    def _purge_out_of_range_records(self):
         """
-        Clear out every daily record dated after today.
-
-        Approving leave that runs into next month used to open a row for each
-        of its days, and such a row reports a day nobody has worked yet.
+        Clear out every daily record from outside the stretch the reports
+        cover: anything dated before REPORTS_START, and anything dated after
+        today. In the Time Off Balance report, which is a ledger and may run
+        ahead of today, only lines before REPORTS_START go, and allocations
+        stay whenever they began.
 
         Plain SQL, because deleting one of these through the ORM builds it
         again - that is how a stale figure is forced to be worked out afresh -
@@ -155,10 +163,20 @@ class EsriConfig(models.Model):
             try:
                 with self.env.cr.savepoint():
                     self.env.cr.execute(
-                        f"DELETE FROM {table} WHERE {column} > %s", (today,))
+                        f"DELETE FROM {table} WHERE {column} > %s OR {column} < %s",
+                        (today, REPORTS_START))
             except Exception:
-                _logger.warning("Could not clear the future rows of %s",
+                _logger.warning("Could not clear the out of range rows of %s",
                                 table, exc_info=True)
+        try:
+            with self.env.cr.savepoint():
+                self.env.cr.execute(
+                    "DELETE FROM time_off_balance "
+                    "WHERE start_date < %s AND source <> 'allocation'",
+                    (REPORTS_START,))
+        except Exception:
+            _logger.warning("Could not clear the early Time Off Balance lines",
+                            exc_info=True)
 
     @api.model
     def get_config(self):
