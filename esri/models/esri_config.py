@@ -150,8 +150,9 @@ class EsriConfig(models.Model):
         Clear out every daily record from outside the stretch the reports
         cover: anything dated before REPORTS_START, and anything dated after
         today. In the Time Off Balance report, which is a ledger and may run
-        ahead of today, only lines before REPORTS_START go, and allocations
-        stay whenever they began.
+        ahead of today, only time off and deductions before REPORTS_START go;
+        allocations, the year-opening lines and Regular Annual time off stay
+        whenever they began.
 
         Plain SQL, because deleting one of these through the ORM builds it
         again - that is how a stale figure is forced to be worked out afresh -
@@ -170,9 +171,12 @@ class EsriConfig(models.Model):
                                 table, exc_info=True)
         try:
             with self.env.cr.savepoint():
+                # Allocations, the year-opening lines and Regular Annual time
+                # off are kept from any year: the annual balance needs them all.
                 self.env.cr.execute(
                     "DELETE FROM time_off_balance "
-                    "WHERE start_date < %s AND source <> 'allocation'",
+                    "WHERE start_date < %s AND source IN ('time_off', 'deduction') "
+                    "AND NOT (source = 'time_off' AND balance_kind = 'annual')",
                     (REPORTS_START,))
         except Exception:
             _logger.warning("Could not clear the early Time Off Balance lines",

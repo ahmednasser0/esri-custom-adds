@@ -1,4 +1,6 @@
 import logging
+from datetime import date
+
 from odoo import fields, models, api
 from odoo.tools.misc import format_date, format_datetime
 
@@ -13,6 +15,12 @@ SOURCES = {
     'hr.leave.allocation': 'allocation',
     'deduction':           'deduction',
 }
+
+# The two lines that open each employee's Regular Annual year. They stand for
+# no single record, so they are keyed on the employee under a model name of
+# their own: employee id * 2 for the carried over days, + 1 for the year's own.
+SUMMARY_MODEL = 'esri.annual.summary'
+SUMMARY_SOURCES = ('carried_over', 'annual_allocation')
 
 
 class TimeOffBalance(models.Model):
@@ -77,9 +85,11 @@ class TimeOffBalance(models.Model):
     )
     source = fields.Selection(
         [
-            ('time_off',   'Time Off'),
-            ('allocation', 'Allocation'),
-            ('deduction',  'Deduction'),
+            ('time_off',          'Time Off'),
+            ('allocation',        'Allocation'),
+            ('deduction',         'Deduction'),
+            ('carried_over',      'Carried Over'),
+            ('annual_allocation', 'Annual Allocation'),
         ],
         string='Source',
         required=True,
@@ -98,12 +108,59 @@ class TimeOffBalance(models.Model):
         help="The allocation this line was taken from; open it to see the allocation itself",
     )
 
+    active = fields.Boolean(
+        default=True,
+        help="Off for the two lines that open an employee's Regular Annual year, which only the Current Year filter shows: they summarise what the full history lists line by line, and shown beside it they would count those days twice",
+    )
+    balance_kind = fields.Selection(
+        [
+            ('annual',  'Regular Annual'),
+            ('monthly', 'Monthly Permission'),
+            ('other',   'Other'),
+        ],
+        string='Balance Kind',
+        index=True,
+        help="Which balance the line belongs to, which decides what the Current Year filter shows of it",
+    )
+    accrual_allocation = fields.Boolean(
+        string='Accrual Allocation',
+        help="On for the line of an allocation that grows through an accrual plan. Its days span every year since it began, so the Current Year filter shows the year's accrual and the days carried into it instead",
+    )
+
     _unique_source_record = models.Constraint(
         'UNIQUE(source_model, source_res_id)',
         'A time off balance line already exists for this source record.',
     )
 
+    @api.model
+    def _current_year_domain(self):
+        """
+        The lines the Current Year filter shows, as a domain.
+
+        It must say the same as the filter of that name in the search view,
+        which cannot call this: the two are kept in step by hand.
+
+        - Regular Annual: the two lines opening the year, any other allocation
+          starting this year, and time off and deductions from 1 January on.
+        - Monthly Permission: everything from the first of this month, since
+          a month's permission ends with the month.
+        - Anything else: everything from 1 January.
+        """
+        today = fields.Date.context_today(self)
+        year_start  = fields.Datetime.to_datetime(date(today.year, 1, 1))
+        month_start = fields.Datetime.to_datetime(today.replace(day=1))
+        return [
+            '|', '|', '|',
+            ('active', '=', False),
+            '&', '&', ('balance_kind', '=', 'annual'),
+                      ('accrual_allocation', '=', False),
+                      ('start_date', '>=', year_start),
+            '&', ('balance_kind', '=', 'monthly'), ('start_date', '>=', month_start),
+            '&', ('balance_kind', '=', 'other'), ('start_date', '>=', year_start),
+        ]
+
     @api.depends('employee_id', 'leave_type_id', 'start_date', 'day_movement')
+    @api.depends_context('esri_current_year')
     def _compute_number_of_days(self):
         """
         The running balance of each line's employee and time off type.
@@ -111,6 +168,11 @@ class TimeOffBalance(models.Model):
         Every line of the same employee and type is taken in the order it
         starts - lines starting together in the order they were written - and
         their Days added up to and including this one.
+
+        Which lines count follows the view: under the Current Year filter,
+        which sets esri_current_year in the context, the lines that filter
+        shows; otherwise the full history, which leaves out the two lines that
+        only open the year.
 
         Not stored on purpose: a leave added, changed or removed before a line
         moves that line's balance and every one after it, and a stored figure
@@ -122,8 +184,11 @@ class TimeOffBalance(models.Model):
         if not rows:
             return
 
-        lines = self.sudo().search_read(
-            [('employee_id', 'in', rows.employee_id.ids)],
+        domain = [('employee_id', 'in', rows.employee_id.ids)]
+        if self.env.context.get('esri_current_year'):
+            domain = domain + self._current_year_domain()
+        lines = self.sudo().with_context(active_test=True).search_read(
+            domain,
             ['employee_id', 'leave_type_id', 'start_date', 'day_movement'],
         )
         floor = fields.Datetime.to_datetime('1900-01-01')
@@ -186,7 +251,31 @@ class TimeOffBalance(models.Model):
 
     @api.model
     def _annual_leave_type(self):
-        return self.env['esri.config'].sudo().get_config().annual_leave_type_id
+        """The Regular Annual type: the one set in Esri Configurations, or
+        failing that the leave type named Regular Annual."""
+        leave_type = self.env['esri.config'].sudo().get_config().annual_leave_type_id
+        if leave_type:
+            return leave_type
+        return self.env['hr.leave.type'].sudo().search(
+            [('name', 'ilike', 'regular annual')], limit=1)
+
+    @api.model
+    def _monthly_leave_type(self):
+        """The Monthly Permission type: the one set in Esri Configurations, or
+        failing that the leave type named Monthly Permission."""
+        leave_type = self.env['esri.config'].sudo().get_config().monthly_permission_type_id
+        if leave_type:
+            return leave_type
+        return self.env['hr.leave.type'].sudo().search(
+            [('name', 'ilike', 'monthly permission')], limit=1)
+
+    @api.model
+    def _balance_kind(self, leave_type_id):
+        if leave_type_id and leave_type_id == self._annual_leave_type().id:
+            return 'annual'
+        if leave_type_id and leave_type_id == self._monthly_leave_type().id:
+            return 'monthly'
+        return 'other'
 
     @api.model
     def _state_label(self, record):
@@ -304,14 +393,24 @@ class TimeOffBalance(models.Model):
                 'description':    record.name or False,
             })
 
+        values['balance_kind'] = self._balance_kind(values.get('leave_type_id'))
+        values['accrual_allocation'] = bool(
+            source == 'allocation'
+            and getattr(record, 'allocation_type', False) == 'accrual')
+
         # Unlike the daily reports, this one is a ledger, not a day: a leave
         # approved today for next month already takes those days off the
         # balance, so a line is written whatever its start, future included.
-        # Time off and deductions from before the reports begin get none; an
-        # allocation keeps its line whenever it began, since the days it
-        # granted are still being spent.
+        # Time off and deductions from before the reports begin get none, with
+        # two exceptions. An allocation keeps its line whenever it began, since
+        # the days it granted are still being spent. And Regular Annual time
+        # off keeps its line from any year, because the annual balance is the
+        # allocations less every day ever taken from them: leave one year out
+        # and the full history no longer adds up to what Odoo says is left.
         start = values.get('start_date')
-        if (source != 'allocation' and start
+        keep_any_date = (source == 'allocation'
+                         or (source == 'time_off' and values['balance_kind'] == 'annual'))
+        if (not keep_any_date and start
                 and fields.Date.to_date(start) < REPORTS_START):
             return None
 
@@ -352,6 +451,135 @@ class TimeOffBalance(models.Model):
                 line.sudo().write(values)
             else:
                 self.sudo().create(values)
+
+        if model in ('hr.leave', 'hr.leave.allocation'):
+            self._refresh_annual_summary(records.employee_id)
+
+    # ─── The lines opening the Regular Annual year ───────────────────────────
+
+    @api.model
+    def _refresh_annual_summary(self, employees):
+        """
+        Write again the two lines that open each employee's Regular Annual
+        year: the days carried into it, and the days accrued in it.
+
+        Odoo keeps the annual balance on the allocation itself. An accrual
+        allocation's days are everything it ever granted, less any carried
+        over days that expired unspent, and its leaves_taken is everything
+        ever taken from it; what is left is the one less the other. That
+        allocation spans every year since it began, so the Current Year view
+        cannot show it as it stands. In its place it shows:
+
+        - Annual Allocation: what accrued this year, which Odoo keeps as
+          yearly_accrued_amount and sets back to nothing on the carry-over
+          date;
+        - Carried Over: whatever else the balance holds, worked out so that
+          the view adds up to the balance exactly: what is left in Odoo, less
+          this year's accrual and other allocations, plus this year's time off.
+
+        Carried Over is therefore what came into the year and is still
+        standing: the days brought forward, less any that expired unspent.
+        Deductions are not Odoo's and stay outside it; they still come off the
+        report's balance beneath it.
+        """
+        employees = employees.filtered(lambda e: e)
+        if not employees:
+            return
+        annual = self._annual_leave_type()
+        Lines = self.sudo().with_context(active_test=False, esri_balance_refresh=True)
+        if not annual:
+            Lines.search([('source_model', '=', SUMMARY_MODEL),
+                          ('employee_id', 'in', employees.ids)]).unlink()
+            return
+
+        today = fields.Date.context_today(self)
+        year_start = date(today.year, 1, 1)
+        year_start_dt = fields.Datetime.to_datetime(year_start)
+        Allocation = self.env['hr.leave.allocation'].sudo().with_context(
+            esri_balance_refresh=True)
+
+        for employee in employees:
+            try:
+                with self.env.cr.savepoint():
+                    allocations = Allocation.search([
+                        ('employee_id',       '=', employee.id),
+                        ('holiday_status_id', '=', annual.id),
+                        ('state',             '=', 'validate'),
+                    ])
+                    existing = Lines.search([('source_model', '=', SUMMARY_MODEL),
+                                             ('employee_id', '=', employee.id)])
+                    if not allocations:
+                        existing.unlink()
+                        continue
+
+                    left = sum((a.number_of_days or 0.0) - (a.leaves_taken or 0.0)
+                               for a in allocations)
+                    accrued = sum(a.yearly_accrued_amount or 0.0
+                                  for a in allocations
+                                  if a.allocation_type == 'accrual')
+
+                    shown = Lines.with_context(active_test=True).search_read([
+                        ('employee_id',  '=', employee.id),
+                        ('balance_kind', '=', 'annual'),
+                        ('source', 'in', ('time_off', 'allocation')),
+                        ('accrual_allocation', '=', False),
+                        ('start_date', '>=', year_start_dt),
+                    ], ['day_movement'])
+                    shown_days = sum(l['day_movement'] or 0.0 for l in shown)
+
+                    carried = left - accrued - shown_days
+
+                    by_key = {l.source_res_id: l for l in existing}
+                    wanted = {
+                        employee.id * 2: ('carried_over', carried,
+                                          'Brought into %s, less any carried over days that expired unspent' % today.year),
+                        employee.id * 2 + 1: ('annual_allocation', accrued,
+                                              'Accrued in %s' % today.year),
+                    }
+                    for res_id, (source, days, label) in wanted.items():
+                        line = by_key.pop(res_id, False)
+                        if abs(days) < 0.001:
+                            if line:
+                                line.unlink()
+                            continue
+                        values = {
+                            'employee_id':        employee.id,
+                            'leave_type_id':      annual.id,
+                            'start_date':         year_start_dt,
+                            'end_date':           False,
+                            'day_movement':       days,
+                            'status':             False,
+                            'description':        label,
+                            'source':             source,
+                            'source_model':       SUMMARY_MODEL,
+                            'source_res_id':      res_id,
+                            'active':             False,
+                            'balance_kind':       'annual',
+                            'accrual_allocation': False,
+                        }
+                        if line:
+                            line.write(values)
+                        else:
+                            Lines.create(values)
+                    for stale in by_key.values():
+                        stale.unlink()
+            except Exception:
+                _logger.warning("Could not refresh the Regular Annual year lines "
+                                "for employee %s", employee.id, exc_info=True)
+
+    @api.model
+    def _cron_refresh_annual_summary(self):
+        """Every night, so the year rolls over on 1 January by itself."""
+        employees = self.env['hr.leave.allocation'].sudo().search([
+            ('holiday_status_id', '=', self._annual_leave_type().id),
+            ('state', '=', 'validate'),
+        ]).employee_id
+        stale = self.sudo().with_context(active_test=False).search([
+            ('source_model', '=', SUMMARY_MODEL),
+            ('employee_id', 'not in', employees.ids),
+        ])
+        stale.unlink()
+        self._refresh_annual_summary(employees)
 
     @api.model
     def _drop_records(self, records):
@@ -408,6 +636,8 @@ class TimeOffBalance(models.Model):
                 _logger.warning("Could not rebuild the Time Off Balance lines "
                                 "for %s", model, exc_info=True)
 
+        self._cron_refresh_annual_summary()
+
 
 class TimeOffBalanceSourceMixin(models.AbstractModel):
     """
@@ -422,6 +652,11 @@ class TimeOffBalanceSourceMixin(models.AbstractModel):
     _description = 'Time Off Balance Source'
 
     def _mirror_to_balance(self, dropping=False):
+        # A refresh of the annual summary reads leaves_taken, which in Odoo can
+        # write allocations on its way; those writes must not set off another
+        # refresh from inside this one.
+        if self.env.context.get('esri_balance_refresh'):
+            return
         Balance = self.env['time.off.balance'].sudo()
         try:
             # The savepoint matters: a failed query aborts the whole
@@ -450,8 +685,20 @@ class TimeOffBalanceSourceMixin(models.AbstractModel):
         return res
 
     def unlink(self):
+        employees = self.employee_id if 'employee_id' in self._fields else False
         self._mirror_to_balance(dropping=True)
-        return super().unlink()
+        res = super().unlink()
+        # The balance a leave or an allocation leaves behind is only known once
+        # it is gone, so the year's opening lines are worked out after it.
+        if employees and self._name in ('hr.leave', 'hr.leave.allocation') \
+                and not self.env.context.get('esri_balance_refresh'):
+            try:
+                with self.env.cr.savepoint():
+                    self.env['time.off.balance'].sudo()._refresh_annual_summary(employees)
+            except Exception:
+                _logger.warning("Could not refresh the Regular Annual year lines "
+                                "after a delete", exc_info=True)
+        return res
 
 
 class HrLeaveBalanceSource(models.Model):

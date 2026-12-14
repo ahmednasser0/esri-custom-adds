@@ -83,6 +83,22 @@
                 <field name="employee_code"/>
                 <field name="leave_type_id"/>
                 <field name="description"/>
+                <!-- Kept in step by hand with _current_year_domain in the model,
+                     which works out the running balance under this filter.
+                     The year-opening lines are archived so that clearing the
+                     filters shows the full history without them. -->
+                <filter name="filter_current_year" string="Current Year"
+                        context="{'esri_current_year': True}"
+                        domain="['|', '|', '|',
+                                 ('active', '=', False),
+                                 '&amp;', '&amp;', ('balance_kind', '=', 'annual'),
+                                            ('accrual_allocation', '=', False),
+                                            ('start_date', '&gt;=', context_today().strftime('%Y-01-01 00:00:00')),
+                                 '&amp;', ('balance_kind', '=', 'monthly'),
+                                       ('start_date', '&gt;=', context_today().strftime('%Y-%m-01 00:00:00')),
+                                 '&amp;', ('balance_kind', '=', 'other'),
+                                       ('start_date', '&gt;=', context_today().strftime('%Y-01-01 00:00:00'))]"/>
+                <separator/>
                 <filter name="filter_time_off" string="Time Off" domain="[('source', '=', 'time_off')]"/>
                 <filter name="filter_allocation" string="Allocation" domain="[('source', '=', 'allocation')]"/>
                 <filter name="filter_deduction" string="Deduction" domain="[('source', '=', 'deduction')]"/>
@@ -104,6 +120,7 @@
         <field name="res_model">time.off.balance</field>
         <field name="view_mode">list,form,pivot</field>
         <field name="search_view_id" ref="view_time_off_balance_search"/>
+        <field name="context">{'search_default_filter_current_year': 1}</field>
         <field name="help" type="html">
             <p class="o_view_nocontent_smiling_face">No balance lines yet</p>
             <p>
@@ -123,6 +140,18 @@
          report is complete the first time it is opened rather than only from
          the next change onwards. -->
     <function model="time.off.balance" name="_rebuild_all"/>
+
+    <!-- Rolls the Regular Annual year over on 1 January, and catches any
+         balance Odoo moved without touching a leave or an allocation. -->
+    <record id="ir_cron_time_off_balance_annual" model="ir.cron">
+        <field name="name">Time Off Balance: Regular Annual Year</field>
+        <field name="model_id" ref="model_time_off_balance"/>
+        <field name="state">code</field>
+        <field name="code">model._cron_refresh_annual_summary()</field>
+        <field name="interval_number">1</field>
+        <field name="interval_type">days</field>
+        <field name="active">True</field>
+    </record>
 
     </data>
 </odoo>
