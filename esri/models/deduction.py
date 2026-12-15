@@ -340,6 +340,25 @@ class Deduction(models.Model):
                     exc_info=True,
                 )
 
+        # The day's line in the Time Off Balance report. A deduction worked
+        # out again to the same figure is not written, so nothing else would
+        # tell the report - and its line only appears once the day is over,
+        # which is when the nightly job comes back to it.
+        try:
+            with self.env.cr.savepoint():
+                record = self.sudo().search([
+                    ('employee_id', '=', employee_id),
+                    ('date',        '=', target_date),
+                ], limit=1)
+                if record:
+                    self.env['time.off.balance'].sudo()._sync_records(record)
+        except Exception:
+            _logger.warning(
+                "Could not refresh the Time Off Balance line for employee %s "
+                "on %s; the line is left as it was", employee_id, target_date,
+                exc_info=True,
+            )
+
     @api.model
     def _create_deductions_for_date(self, target_date):
         employees = self.env['hr.employee'].sudo().search([('active', '=', True)])

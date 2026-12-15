@@ -362,6 +362,12 @@ class TimeOffBalance(models.Model):
         }
 
         if source == 'deduction':
+            # A deduction is only settled once its day is over: until then
+            # every punch can still change it. Today's gets no line yet, and
+            # one that had a line loses it; the nightly deduction job comes
+            # back to yesterday and writes it then.
+            if not record.date or record.date >= fields.Date.context_today(self):
+                return None
             days = record.deducted_days or 0.0
             # A day that was never deducted has nothing to say here, so no line
             # stands for it; one that had a line and no longer deducts anything
