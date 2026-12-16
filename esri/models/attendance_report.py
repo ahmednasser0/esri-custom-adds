@@ -252,6 +252,20 @@ class AttendanceReport(models.Model):
         return first_in, last_out
 
     @staticmethod
+    def _to_minute(hours):
+        """
+        A number of hours rounded to the nearest whole minute.
+
+        Punches carry seconds, so a day clocked in at 10:16:40 and out at
+        18:16:10 comes out half a minute short of eight hours. On screen that
+        reads 00:00, yet a figure stored that way still counts as a shortfall,
+        and the Difference Details would explain a lateness or an early leave
+        of nothing. Rounded here the way the screen rounds, a figure under half
+        a minute is simply none.
+        """
+        return round((hours or 0.0) * 60.0) / 60.0
+
+    @staticmethod
     def _hhmm(hours):
         """A number of hours as H:MM, the way the float_time widget shows it."""
         minutes = int(round((hours or 0.0) * 60))
@@ -353,7 +367,7 @@ class AttendanceReport(models.Model):
         if span < 0.0:
             span = 0.0
         early = max(hpd - span - late, 0.0)
-        return late, early
+        return self._to_minute(late), self._to_minute(early)
 
     @api.model
     def _deduction_figures(self, employee, target_date):
@@ -596,7 +610,7 @@ class AttendanceReport(models.Model):
             rec.total_recorded_hours = rec.attendance_hours + rec.activities_hours
             # A day recorded past its hours owes nothing, so the difference
             # stops at zero rather than turning into time in hand.
-            rec.difference = max(hpd - rec.total_recorded_hours, 0.0)
+            rec.difference = self._to_minute(max(hpd - rec.total_recorded_hours, 0.0))
 
             rec.monthly_permission = self._monthly_permission_hours(employee, permission_type, day)
             rec.late_minutes, rec.early_leave_minutes = self._late_and_early(
