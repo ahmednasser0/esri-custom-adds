@@ -1,9 +1,24 @@
 import logging
 from datetime import date, timedelta
 from odoo import fields, models, api
-from .models import classify_day, employee_tz, local_hour
+from .models import classify_day, employee_tz, local_hour as _local_hour_with_seconds
 
 _logger = logging.getLogger(__name__)
+
+
+def local_hour(value, tz):
+    """
+    The local hour of a datetime, with its seconds dropped.
+
+    The report reads the day by the minute: a check-in at 10:16:40 is 10:16
+    and a check-out at 18:16:10 is 18:16, so two punches eight hours apart on
+    the clock make eight hours, not half a minute less. Only this report reads
+    it this way; the deduction and the overtime keep their own reading.
+    """
+    hour = _local_hour_with_seconds(value, tz)
+    if not hour:
+        return hour
+    return int(hour * 60 + 1e-9) / 60.0
 
 
 class AttendanceReport(models.Model):
