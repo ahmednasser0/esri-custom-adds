@@ -113,7 +113,11 @@
                 <filter name="filter_has_deduction" string="Has Deduction" domain="[('deduction', '>', 0)]"/>
                 <filter name="filter_late" string="Late" domain="[('late_minutes', '>', 0)]"/>
                 <filter name="filter_early_leave" string="Left Early" domain="[('early_leave_minutes', '>', 0)]"/>
-                <filter name="filter_short_day" string="Short Day" domain="[('difference', '>', 0)]"/>
+                <!-- Half a minute or more, which is what shows on screen as
+                     00:01 and up: a day short by seconds reads 00:00 and its
+                     Difference Details says No difference, so it is not
+                     short. -->
+                <filter name="filter_short_day" string="Short Day" domain="[('difference', '>=', 0.00833)]"/>
                 <separator/>
                 <filter name="filter_date" string="Date" date="date"/>
                 <group>
