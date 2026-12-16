@@ -1,24 +1,9 @@
 import logging
 from datetime import date, timedelta
 from odoo import fields, models, api
-from .models import classify_day, employee_tz, local_hour as _local_hour_with_seconds
+from .models import classify_day, employee_tz, local_hour
 
 _logger = logging.getLogger(__name__)
-
-
-def local_hour(value, tz):
-    """
-    The local hour of a datetime, with its seconds dropped.
-
-    The report reads the day by the minute: a check-in at 10:16:40 is 10:16
-    and a check-out at 18:16:10 is 18:16, so two punches eight hours apart on
-    the clock make eight hours, not half a minute less. Only this report reads
-    it this way; the deduction and the overtime keep their own reading.
-    """
-    hour = _local_hour_with_seconds(value, tz)
-    if not hour:
-        return hour
-    return int(hour * 60 + 1e-9) / 60.0
 
 
 class AttendanceReport(models.Model):
@@ -267,20 +252,6 @@ class AttendanceReport(models.Model):
         return first_in, last_out
 
     @staticmethod
-    def _to_minute(hours):
-        """
-        A number of hours rounded to the nearest whole minute.
-
-        Punches carry seconds, so a day clocked in at 10:16:40 and out at
-        18:16:10 comes out half a minute short of eight hours. On screen that
-        reads 00:00, yet a figure stored that way still counts as a shortfall,
-        and the Difference Details would explain a lateness or an early leave
-        of nothing. Rounded here the way the screen rounds, a figure under half
-        a minute is simply none.
-        """
-        return round((hours or 0.0) * 60.0) / 60.0
-
-    @staticmethod
     def _hhmm(hours):
         """A number of hours as H:MM, the way the float_time widget shows it."""
         minutes = int(round((hours or 0.0) * 60))
@@ -301,9 +272,13 @@ class AttendanceReport(models.Model):
           approved time off covered;
         - Early Leave: whatever is still owed, from when the day ended onwards.
 
-        The stretches always add up to the Difference itself.
+        The stretches always add up to the Difference itself, read to the
+        minute: seconds are left out here, the way the Difference column shows
+        them, so a day short by seconds - punches carry them, the clock on
+        screen does not - reads No difference rather than an early leave of
+        0:00. The Difference and every other figure keep their seconds.
         """
-        remaining = rec.difference or 0.0
+        remaining = round((rec.difference or 0.0) * 60.0) / 60.0
         if remaining <= 0.0:
             return 'No difference'
 
@@ -382,7 +357,7 @@ class AttendanceReport(models.Model):
         if span < 0.0:
             span = 0.0
         early = max(hpd - span - late, 0.0)
-        return self._to_minute(late), self._to_minute(early)
+        return late, early
 
     @api.model
     def _deduction_figures(self, employee, target_date):
@@ -625,7 +600,7 @@ class AttendanceReport(models.Model):
             rec.total_recorded_hours = rec.attendance_hours + rec.activities_hours
             # A day recorded past its hours owes nothing, so the difference
             # stops at zero rather than turning into time in hand.
-            rec.difference = self._to_minute(max(hpd - rec.total_recorded_hours, 0.0))
+            rec.difference = max(hpd - rec.total_recorded_hours, 0.0)
 
             rec.monthly_permission = self._monthly_permission_hours(employee, permission_type, day)
             rec.late_minutes, rec.early_leave_minutes = self._late_and_early(
