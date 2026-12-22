@@ -24,7 +24,7 @@ from datetime import date, timedelta
 from psycopg2 import OperationalError
 from odoo.addons.esri.models import esri_config, time_off_balance
 
-START = date(2026, 10, 1)
+START = date(2026, 12, 1)
 END = date.today() + timedelta(days=1)   # first day NOT rebuilt: up to today
 ATTEMPTS = 5
 

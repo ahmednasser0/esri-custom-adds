@@ -11,7 +11,7 @@ _logger = logging.getLogger(__name__)
 # by the nightly jobs or by a later change to an old day; the one exception is
 # an allocation in the Time Off Balance report, which grants days still being
 # spent and so keeps its line whenever it began.
-REPORTS_START = date(2026, 10, 1)
+REPORTS_START = date(2026, 12, 1)
 
 
 class EsriConfig(models.Model):
