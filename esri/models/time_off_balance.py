@@ -368,6 +368,11 @@ class TimeOffBalance(models.Model):
             # back to yesterday and writes it then.
             if not record.date or record.date >= fields.Date.context_today(self):
                 return None
+            # Only a deduction still standing counts: one that was archived has
+            # been set aside, so it takes nothing off the balance and loses its
+            # line, and gets it back if it is reset to Draft.
+            if record.state != 'draft':
+                return None
             days = record.deducted_days or 0.0
             # A day that was never deducted has nothing to say here, so no line
             # stands for it; one that had a line and no longer deducts anything
