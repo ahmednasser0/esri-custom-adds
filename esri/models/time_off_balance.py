@@ -5,6 +5,7 @@ from odoo import fields, models, api
 from odoo.tools.misc import format_date, format_datetime
 
 from .esri_config import REPORTS_START
+from .models import raise_if_transaction_broken
 
 _logger = logging.getLogger(__name__)
 
@@ -289,7 +290,8 @@ class TimeOffBalance(models.Model):
         try:
             selection = dict(field._description_selection(record.env))
             return selection.get(value, value)
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             return value
 
     @api.model
@@ -574,7 +576,8 @@ class TimeOffBalance(models.Model):
                             Lines.create(values)
                     for stale in by_key.values():
                         stale.unlink()
-            except Exception:
+            except Exception as exc:
+                raise_if_transaction_broken(exc)
                 _logger.warning("Could not refresh the Regular Annual year lines "
                                 "for employee %s", employee.id, exc_info=True)
 
@@ -626,7 +629,8 @@ class TimeOffBalance(models.Model):
                     "WHERE source_model IS NULL OR source IS NULL"
                 )
                 self.env.invalidate_all()
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not clear the Time Off Balance lines left "
                             "over from the old report", exc_info=True)
 
@@ -643,7 +647,8 @@ class TimeOffBalance(models.Model):
                         ('source_res_id', 'not in', records.ids),
                     ]).unlink()
                     self._sync_records(records)
-            except Exception:
+            except Exception as exc:
+                raise_if_transaction_broken(exc)
                 _logger.warning("Could not rebuild the Time Off Balance lines "
                                 "for %s", model, exc_info=True)
 
@@ -678,7 +683,8 @@ class TimeOffBalanceSourceMixin(models.AbstractModel):
                     Balance._drop_records(self)
                 else:
                     Balance._sync_records(self)
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning(
                 "Could not update the Time Off Balance lines for %s %s",
                 self._name, self.ids, exc_info=True,
@@ -706,7 +712,8 @@ class TimeOffBalanceSourceMixin(models.AbstractModel):
             try:
                 with self.env.cr.savepoint():
                     self.env['time.off.balance'].sudo()._refresh_annual_summary(employees)
-            except Exception:
+            except Exception as exc:
+                raise_if_transaction_broken(exc)
                 _logger.warning("Could not refresh the Regular Annual year lines "
                                 "after a delete", exc_info=True)
         return res

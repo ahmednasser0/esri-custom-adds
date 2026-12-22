@@ -1,7 +1,7 @@
 import logging
 from datetime import date, timedelta
 from odoo import fields, models, api
-from .models import classify_day, employee_tz, local_hour
+from .models import classify_day, employee_tz, local_hour, raise_if_transaction_broken
 
 _logger = logging.getLogger(__name__)
 
@@ -679,7 +679,8 @@ class AttendanceReport(models.Model):
                          'difference_details'):
                 self.env.add_to_compute(self._fields[name], rows)
             rows.flush_recordset()
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not work the Attendance report's day "
                             "figures out again", exc_info=True)
 
@@ -698,7 +699,8 @@ class AttendanceReport(models.Model):
             if rows:
                 self.env.add_to_compute(self._fields['employee_code'], rows)
                 rows.flush_recordset()
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not refresh the Employee ID column",
                             exc_info=True)
 
@@ -723,7 +725,8 @@ class AttendanceReport(models.Model):
                 ], limit=1)
             if menu and root and menu.parent_id.id != root.id:
                 menu.sudo().parent_id = root.id
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not move the Attendance Report menu into the "
                             "Employees app; it stays where it was declared",
                             exc_info=True)

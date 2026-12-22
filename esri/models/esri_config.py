@@ -3,6 +3,8 @@ from datetime import date
 
 from odoo import models, fields, api
 
+from .models import raise_if_transaction_broken
+
 _logger = logging.getLogger(__name__)
 
 # The first day the daily reports cover. Nothing dated before it is written,
@@ -166,7 +168,8 @@ class EsriConfig(models.Model):
                     self.env.cr.execute(
                         f"DELETE FROM {table} WHERE {column} > %s OR {column} < %s",
                         (today, REPORTS_START))
-            except Exception:
+            except Exception as exc:
+                raise_if_transaction_broken(exc)
                 _logger.warning("Could not clear the out of range rows of %s",
                                 table, exc_info=True)
         try:
@@ -178,7 +181,8 @@ class EsriConfig(models.Model):
                     "WHERE start_date < %s AND source IN ('time_off', 'deduction') "
                     "AND NOT (source = 'time_off' AND balance_kind = 'annual')",
                     (REPORTS_START,))
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not clear the early Time Off Balance lines",
                             exc_info=True)
 

@@ -2,7 +2,7 @@ import logging
 from datetime import date, timedelta
 from odoo import fields, models, api
 from odoo.exceptions import UserError
-from .models import HOUR_EPS, classify_day, employee_tz, local_hour
+from .models import HOUR_EPS, classify_day, employee_tz, local_hour, raise_if_transaction_broken
 
 _logger = logging.getLogger(__name__)
 WEEKDAYS   = {'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Sunday'}
@@ -333,7 +333,8 @@ class Deduction(models.Model):
                 # here would only move the failure to the next statement.
                 with self.env.cr.savepoint():
                     self.env[model]._ensure_record(employee_id, target_date)
-            except Exception:
+            except Exception as exc:
+                raise_if_transaction_broken(exc)
                 _logger.warning(
                     "Could not refresh %s for employee %s on %s; the row is "
                     "left as it was", model, employee_id, target_date,
@@ -352,7 +353,8 @@ class Deduction(models.Model):
                 ], limit=1)
                 if record:
                     self.env['time.off.balance'].sudo()._sync_records(record)
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning(
                 "Could not refresh the Time Off Balance line for employee %s "
                 "on %s; the line is left as it was", employee_id, target_date,
@@ -404,7 +406,8 @@ class Deduction(models.Model):
             if rows:
                 self.env.add_to_compute(self._fields['deducted_days'], rows)
                 rows.flush_recordset()
-        except Exception:
+        except Exception as exc:
+            raise_if_transaction_broken(exc)
             _logger.warning("Could not work the Deducted Days column out again",
                             exc_info=True)
 

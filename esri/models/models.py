@@ -14,6 +14,25 @@ STANDARD_HOURS = 8.0
 HOUR_EPS = 1e-6
 
 
+def raise_if_transaction_broken(exc):
+    """
+    Re-raise exc when it leaves the transaction unusable.
+
+    The reports catch their own failures so that a report which cannot be
+    written never brings down the save that caused it. That only holds for an
+    error the savepoint can roll back. Two kinds it cannot: a clash with
+    another transaction writing the same rows (a serialization failure,
+    deadlock or lock timeout), which Odoo answers by running the whole request
+    again - but only if it sees the error - and a transaction already aborted,
+    where every statement after fails. Swallowed, either turns into a broken
+    save a moment later; passed on, Odoo retries the request as it should.
+    """
+    from psycopg2 import OperationalError
+    from psycopg2.errors import InFailedSqlTransaction
+    if isinstance(exc, (OperationalError, InFailedSqlTransaction)):
+        raise exc
+
+
 # ─── Local time ──────────────────────────────────────────────────────────────
 #
 # Odoo stores check_in / check_out in UTC, while every hour this module
