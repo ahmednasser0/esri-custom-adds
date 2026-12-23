@@ -294,6 +294,13 @@ class Deduction(models.Model):
             self._sync_report_rows(employee_id, target_date)
             return record
 
+        # A posted deduction is frozen: it keeps the figures it was posted
+        # with, whatever happens to the day afterwards, until someone resets it
+        # to Draft by hand. The day's other reports are still refreshed.
+        if existing.state == 'posted':
+            self._sync_report_rows(employee_id, target_date)
+            return existing
+
         # Read the stored value first, then recompute over it. Calling the
         # compute directly is what refreshes a stored computed field whose real
         # sources (attendance, leaves) are outside its @api.depends.
@@ -403,7 +410,8 @@ class Deduction(models.Model):
         have one, so without this the old zeros would stand.
         """
         try:
-            rows = self.sudo().search([])
+            # Posted deductions keep the figures they were posted with.
+            rows = self.sudo().search([('state', '!=', 'posted')])
             if rows:
                 self.env.add_to_compute(self._fields['deducted_days'], rows)
                 rows.flush_recordset()
@@ -433,7 +441,12 @@ class Deduction(models.Model):
         self.write({'state': 'posted'})
 
     def action_set_to_draft(self):
+        """Back to Draft, and worked out again at once from the day as it
+        stands now, since a posted deduction stopped following it."""
         self.write({'state': 'draft'})
+        for rec in self:
+            if rec.employee_id and rec.date:
+                self._ensure_record(rec.employee_id.id, rec.date)
 
     def action_archive_record(self):
         self.write({'state': 'archived'})

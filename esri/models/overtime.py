@@ -704,7 +704,12 @@ class Overtime(models.Model):
         self.with_context(overtime_sync=True).write({'state': 'posted'})
 
     def action_set_to_draft(self):
+        """Back to Draft, and worked out again at once from the day as it
+        stands now, since a posted record stopped following it."""
         self.with_context(overtime_sync=True).write({'state': 'draft'})
+        for rec in self:
+            if rec.employee_id and rec.date:
+                self._ensure_record(rec.employee_id.id, rec.date)
 
     def action_archive_record(self):
         self.with_context(overtime_sync=True).write({'state': 'archived'})
@@ -776,6 +781,12 @@ class Overtime(models.Model):
         # there is still refreshed, but no new one is opened for it.
         if not existing and not self.env['esri.config'].covers_date(target_date):
             return OT.browse()
+
+        # A posted overtime record is frozen: it keeps the hours it was posted
+        # with, whatever happens to the day afterwards, until someone resets it
+        # to Draft by hand.
+        if existing and existing.state == 'posted':
+            return existing
 
         emp      = self.env['hr.employee'].sudo().browse(employee_id)
         overtime = self._compute_overtime_hours_for_employee(emp, target_date)
