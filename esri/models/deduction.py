@@ -5,6 +5,10 @@ from odoo.exceptions import UserError
 from .models import HOUR_EPS, classify_day, employee_tz, local_hour, raise_if_transaction_broken
 
 _logger = logging.getLogger(__name__)
+
+# Statuses that freeze a deduction: it keeps its figures until it is reset to
+# Draft by hand.
+FROZEN_STATES = ('posted', 'warning')
 WEEKDAYS   = {'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Sunday'}
 
 LATE_GRACE_MINUTES  = 15   # gap <= this many minutes -> quarter day (free once/month)
@@ -53,6 +57,7 @@ class Deduction(models.Model):
         [
             ('draft',    'Draft'),
             ('posted',   'Posted'),
+            ('warning',  'Warning'),
             ('archived', 'Archived'),
         ],
         string='Status',
@@ -294,10 +299,11 @@ class Deduction(models.Model):
             self._sync_report_rows(employee_id, target_date)
             return record
 
-        # A posted deduction is frozen: it keeps the figures it was posted
-        # with, whatever happens to the day afterwards, until someone resets it
-        # to Draft by hand. The day's other reports are still refreshed.
-        if existing.state == 'posted':
+        # A posted deduction, or one given a warning, is frozen: it keeps the
+        # figures it had, whatever happens to the day afterwards, until someone
+        # resets it to Draft by hand. The day's other reports are still
+        # refreshed.
+        if existing.state in FROZEN_STATES:
             self._sync_report_rows(employee_id, target_date)
             return existing
 
@@ -410,8 +416,8 @@ class Deduction(models.Model):
         have one, so without this the old zeros would stand.
         """
         try:
-            # Posted deductions keep the figures they were posted with.
-            rows = self.sudo().search([('state', '!=', 'posted')])
+            # Posted and warned deductions keep the figures they had.
+            rows = self.sudo().search([('state', 'not in', FROZEN_STATES)])
             if rows:
                 self.env.add_to_compute(self._fields['deducted_days'], rows)
                 rows.flush_recordset()
@@ -425,20 +431,23 @@ class Deduction(models.Model):
         """
         Bring back any record left on a status that no longer exists.
 
-        Warning is gone. A row still carrying it would
-        show an empty status and refuse to save, so it returns to Draft. Plain
+        A row still carrying one would show an empty status and refuse to save,
+        so it returns to Draft. Plain
         SQL because the ORM will not write a value the selection no longer has,
         nor read one back without complaining.
         """
         self.env.cr.execute(
             "UPDATE deduction SET state = 'draft' "
-            "WHERE state IS NULL OR state NOT IN ('draft', 'posted', 'archived')"
+            "WHERE state IS NULL OR state NOT IN ('draft', 'posted', 'warning', 'archived')"
         )
 
     # ─── Status bar transitions ───────────────────────────────────────────────
 
     def action_post(self):
         self.write({'state': 'posted'})
+
+    def action_warning(self):
+        self.write({'state': 'warning'})
 
     def action_set_to_draft(self):
         """Back to Draft, and worked out again at once from the day as it

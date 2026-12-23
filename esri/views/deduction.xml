@@ -10,11 +10,13 @@
                     <header>
                         <button name="action_post" string="Post" type="object" class="oe_highlight"
                                 invisible="state != 'draft'"/>
+                        <button name="action_warning" string="Warning" type="object"
+                                invisible="state != 'draft'"/>
                         <button name="action_set_to_draft" string="Reset to Draft" type="object"
                                 invisible="state == 'draft'"/>
                         <button name="action_archive_record" string="Archive" type="object"
                                 invisible="state == 'archived'"/>
-                        <field name="state" widget="statusbar" statusbar_visible="draft,posted,archived"/>
+                        <field name="state" widget="statusbar" statusbar_visible="draft,posted,warning,archived"/>
                     </header>
                     <sheet>
                         <group>
@@ -68,6 +70,7 @@
                     <field name="description"   optional="show"/>
                     <field name="state" widget="badge"
                            decoration-success="state == 'posted'"
+                           decoration-warning="state == 'warning'"
                            decoration-muted="state == 'archived'"/>
                 </list>
             </field>
@@ -84,6 +87,7 @@
                     <field name="description"/>
                     <filter name="filter_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
                     <filter name="filter_posted" string="Posted" domain="[('state', '=', 'posted')]"/>
+                    <filter name="filter_warning" string="Warning" domain="[('state', '=', 'warning')]"/>
                     <filter name="filter_archived" string="Archived" domain="[('state', '=', 'archived')]"/>
                     <separator/>
                     <filter name="filter_has_deduction" string="Has Deduction" domain="[('deduction', '&gt;', 0)]"/>

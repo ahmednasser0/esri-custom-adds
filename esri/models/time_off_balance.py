@@ -370,7 +370,8 @@ class TimeOffBalance(models.Model):
             # back to yesterday and writes it then.
             if not record.date or record.date >= fields.Date.context_today(self):
                 return None
-            # Only a Draft deduction counts. Once it is Posted or Archived it
+            # Only a Draft deduction counts. Once it is Posted, Warning or
+            # Archived it
             # takes nothing off this balance and loses its line, and gets it
             # back if it is reset to Draft.
             if record.state != 'draft':
