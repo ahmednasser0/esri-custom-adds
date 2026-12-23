@@ -101,12 +101,8 @@
         </record>
 
         <!-- ─── Menu: child of Advanced Allocation ────────────────────────── -->
-        <menuitem
-            name="Overtime"
-            id="overtime_menu"
-            parent="attendance_deduction"
-            action="overtime_action"
-            sequence="20"/>
+        <!-- The Overtime menu lives under Attendance Report, in
+             attendance_report.xml, which declares that parent. -->
 
         <!-- ─── Cron: create daily overtime records ───────────────────────── -->
         <record id="ir_cron_daily_overtime" model="ir.cron">

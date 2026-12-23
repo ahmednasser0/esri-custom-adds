@@ -83,12 +83,8 @@
         </record>
 
         <!-- ─── Menu ──────────────────────────────────────────────────────── -->
-        <menuitem
-            name="Daily Report"
-            id="daily_report_menu"
-            parent="attendance_deduction"
-            action="daily_report_action"
-            sequence="30"/>
+        <!-- The Daily Report menu lives under Attendance Report, in
+             attendance_report.xml, which declares that parent. -->
 
         <!-- ─── Cron: create daily report records ─────────────────────────── -->
         <record id="ir_cron_daily_report" model="ir.cron">

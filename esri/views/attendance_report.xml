@@ -173,6 +173,27 @@
               action="action_attendance_report"
               sequence="10"/>
 
+    <!-- Time Off Balance comes at 20, from time_off_balance.xml. These three
+         keep the ids they had under Advanced Allocation, so the same menus
+         move rather than new ones being made beside the old. -->
+    <menuitem id="deduction_menu"
+              name="Deduction"
+              parent="menu_esri_attendance_reports"
+              action="deduction_action"
+              sequence="30"/>
+
+    <menuitem id="overtime_menu"
+              name="Overtime"
+              parent="menu_esri_attendance_reports"
+              action="overtime_action"
+              sequence="40"/>
+
+    <menuitem id="daily_report_menu"
+              name="Daily Report"
+              parent="menu_esri_attendance_reports"
+              action="daily_report_action"
+              sequence="50"/>
+
     <function model="attendance.report" name="_attach_to_employees_app"/>
     <function model="attendance.report" name="_refresh_employee_codes"/>
     <function model="attendance.report" name="_recompute_day_figures"/>

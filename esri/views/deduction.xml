@@ -115,19 +115,8 @@
             </field>
         </record>
 
-        <!-- ─── Menus ─────────────────────────────────────────────────────── -->
-        <menuitem
-            name="Advanced Allocation"
-            id="attendance_deduction"
-            parent="hr_attendance.menu_hr_attendance_root"
-            sequence="10"/>
-
-        <menuitem
-            name="Deduction"
-            id="deduction_menu"
-            parent="attendance_deduction"
-            action="deduction_action"
-            sequence="10"/>
+        <!-- The Deduction menu lives under Attendance Report, in
+             attendance_report.xml, which declares that parent. -->
 
         <!-- ─── Cron: create daily deduction records ──────────────────────── -->
         <record id="ir_cron_daily_deduction" model="ir.cron">
