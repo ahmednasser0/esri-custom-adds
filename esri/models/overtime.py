@@ -26,6 +26,7 @@ class Overtime(models.Model):
     state = fields.Selection(
         [
             ('draft',    'Draft'),
+            ('posted',   'Posted'),
             ('archived', 'Archived'),
         ],
         string='Status',
@@ -693,11 +694,14 @@ class Overtime(models.Model):
 
     @api.model
     def _migrate_dropped_states(self):
-        """Posted is gone; a record still on it returns to Draft."""
+        """A record left on a status that no longer exists returns to Draft."""
         self.env.cr.execute(
             "UPDATE hr_overtime SET state = 'draft' "
-            "WHERE state IS NULL OR state NOT IN ('draft', 'archived')"
+            "WHERE state IS NULL OR state NOT IN ('draft', 'posted', 'archived')"
         )
+
+    def action_post(self):
+        self.with_context(overtime_sync=True).write({'state': 'posted'})
 
     def action_set_to_draft(self):
         self.with_context(overtime_sync=True).write({'state': 'draft'})

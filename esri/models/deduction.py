@@ -52,6 +52,7 @@ class Deduction(models.Model):
     state = fields.Selection(
         [
             ('draft',    'Draft'),
+            ('posted',   'Posted'),
             ('archived', 'Archived'),
         ],
         string='Status',
@@ -416,17 +417,20 @@ class Deduction(models.Model):
         """
         Bring back any record left on a status that no longer exists.
 
-        Posted and Warning are gone. A row still carrying one of them would
+        Warning is gone. A row still carrying it would
         show an empty status and refuse to save, so it returns to Draft. Plain
         SQL because the ORM will not write a value the selection no longer has,
         nor read one back without complaining.
         """
         self.env.cr.execute(
             "UPDATE deduction SET state = 'draft' "
-            "WHERE state IS NULL OR state NOT IN ('draft', 'archived')"
+            "WHERE state IS NULL OR state NOT IN ('draft', 'posted', 'archived')"
         )
 
     # ─── Status bar transitions ───────────────────────────────────────────────
+
+    def action_post(self):
+        self.write({'state': 'posted'})
 
     def action_set_to_draft(self):
         self.write({'state': 'draft'})

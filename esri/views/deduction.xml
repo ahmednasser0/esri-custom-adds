@@ -8,11 +8,13 @@
             <field name="arch" type="xml">
                 <form string="Deduction" create="false">
                     <header>
+                        <button name="action_post" string="Post" type="object" class="oe_highlight"
+                                invisible="state != 'draft'"/>
                         <button name="action_set_to_draft" string="Reset to Draft" type="object"
-                                invisible="state != 'archived'"/>
+                                invisible="state == 'draft'"/>
                         <button name="action_archive_record" string="Archive" type="object"
                                 invisible="state == 'archived'"/>
-                        <field name="state" widget="statusbar" statusbar_visible="draft,archived"/>
+                        <field name="state" widget="statusbar" statusbar_visible="draft,posted,archived"/>
                     </header>
                     <sheet>
                         <group>
@@ -65,6 +67,7 @@
                     <field name="deducted_days" optional="show" sum="Total Days"/>
                     <field name="description"   optional="show"/>
                     <field name="state" widget="badge"
+                           decoration-success="state == 'posted'"
                            decoration-muted="state == 'archived'"/>
                 </list>
             </field>
@@ -80,6 +83,7 @@
                     <field name="date"/>
                     <field name="description"/>
                     <filter name="filter_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                    <filter name="filter_posted" string="Posted" domain="[('state', '=', 'posted')]"/>
                     <filter name="filter_archived" string="Archived" domain="[('state', '=', 'archived')]"/>
                     <separator/>
                     <filter name="filter_has_deduction" string="Has Deduction" domain="[('deduction', '&gt;', 0)]"/>

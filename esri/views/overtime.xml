@@ -8,11 +8,13 @@
             <field name="arch" type="xml">
                 <form string="Overtime" edit="false" create="false" delete="false">
                     <header>
+                        <button name="action_post" string="Post" type="object" class="oe_highlight"
+                                invisible="state != 'draft'"/>
                         <button name="action_set_to_draft" string="Reset to Draft" type="object"
-                                invisible="state != 'archived'"/>
+                                invisible="state == 'draft'"/>
                         <button name="action_archive_record" string="Archive" type="object"
                                 invisible="state == 'archived'"/>
-                        <field name="state" widget="statusbar" statusbar_visible="draft,archived"/>
+                        <field name="state" widget="statusbar" statusbar_visible="draft,posted,archived"/>
                     </header>
                     <sheet>
                         <group>
@@ -59,6 +61,7 @@
                     <field name="total_overtime_hours" widget="float_time" sum="Total Overtime"/>
                     <field name="posted_hours"        widget="float_time" optional="hide" sum="Total Posted"/>
                     <field name="state" widget="badge"
+                           decoration-success="state == 'posted'"
                            decoration-muted="state == 'archived'"/>
                 </list>
             </field>
@@ -75,6 +78,7 @@
                     <filter name="filter_has_overtime" string="Has Overtime" domain="[('overtime_hours', '>', 0)]"/>
                     <filter name="filter_no_overtime" string="No Overtime" domain="[('overtime_hours', '=', 0)]"/>
                     <filter name="filter_draft" string="Draft" domain="[('state', '=', 'draft')]"/>
+                    <filter name="filter_posted" string="Posted" domain="[('state', '=', 'posted')]"/>
                     <filter name="filter_archived" string="Archived" domain="[('state', '=', 'archived')]"/>
                     <separator/>
                     <filter name="filter_date" string="Date" date="date"/>
