@@ -104,10 +104,9 @@ class AttendanceReport(models.Model):
         help="The stretches of the day the Difference is made of, by clock time: the lateness before the day started, any gap left uncovered inside it, and what it still owed when it ended. Reads No difference when nothing is missing",
     )
     deduction_state = fields.Selection(
-        [
-            ('draft',    'Draft'),
-            ('archived', 'Archived'),
-        ],
+        # The deduction's own statuses, read from it, so a status added there
+        # can never be one this column refuses to hold.
+        selection=lambda self: self.env['deduction']._fields['state']._description_selection(self.env),
         string='Deduction Status',
         compute='_compute_values', store=True,
         help="The status of this day's deduction record, where there is one",

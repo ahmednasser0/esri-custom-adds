@@ -25,6 +25,8 @@
                 <field name="daily_check" widget="float_time" optional="hide"/>
                 <field name="deduction" widget="float_time" sum="Total Deduction"/>
                 <field name="deduction_state" widget="badge" optional="hide"
+                       decoration-success="deduction_state == 'posted'"
+                       decoration-warning="deduction_state == 'warning'"
                        decoration-muted="deduction_state == 'archived'"/>
                 <field name="monthly_permission" widget="float_time"/>
                 <field name="time_off_balance" optional="show"/>
